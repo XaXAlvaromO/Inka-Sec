@@ -84,6 +84,10 @@ function ForceChangePasswordPage() {
     e.preventDefault();
     setError('');
     if (form.new_password !== form.confirm) { setError('Las contraseñas nuevas no coinciden.'); return; }
+    if (!/\d/.test(form.new_password) || !/[^A-Za-z0-9]/.test(form.new_password)) {
+      setError('La contraseña nueva debe incluir al menos un número y un carácter especial.');
+      return;
+    }
     setBusy(true);
     try { await changePassword({ current_password: form.current_password, new_password: form.new_password }); }
     catch (err) { setError(err.message || 'No se pudo actualizar la contraseña.'); }
@@ -100,7 +104,7 @@ function ForceChangePasswordPage() {
       <section className="login-form-panel">
         <div className="login-card">
           <form onSubmit={submit}>
-            <span className="eyebrow">CONTRASEÑA</span><h2>Actualiza tu contraseña</h2><p className="form-intro">Usa la contraseña que tienes ahora y elige una nueva, de al menos 8 caracteres.</p>
+            <span className="eyebrow">CONTRASEÑA</span><h2>Actualiza tu contraseña</h2><p className="form-intro">Usa la contraseña que tienes ahora y elige una nueva, de al menos 8 caracteres, con al menos un número y un carácter especial (por ejemplo: @, #, %).</p>
             <label>Contraseña actual<input type="password" autoComplete="current-password" value={form.current_password} onChange={(e) => setForm({ ...form, current_password: e.target.value })} required /></label>
             <label>Contraseña nueva<input type="password" autoComplete="new-password" value={form.new_password} onChange={(e) => setForm({ ...form, new_password: e.target.value })} minLength={8} required /></label>
             <label>Confirma la contraseña nueva<input type="password" autoComplete="new-password" value={form.confirm} onChange={(e) => setForm({ ...form, confirm: e.target.value })} minLength={8} required /></label>
