@@ -123,6 +123,18 @@ describe('cambio de contraseña obligatorio', () => {
     expect(await screen.findByText('Continúa aprendiendo')).toBeInTheDocument();
   });
 
+  it('exige un número y un carácter especial en la contraseña nueva, antes de llamar a la API', async () => {
+    await loginAs({ ...WORKER, must_change_password: true });
+    await screen.findByRole('heading', { name: 'Actualiza tu contraseña' });
+
+    await userEvent.type(screen.getByLabelText('Contraseña actual'), 'Clave-Segura-2026');
+    await userEvent.type(screen.getByLabelText('Contraseña nueva'), 'SoloLetras');
+    await userEvent.type(screen.getByLabelText('Confirma la contraseña nueva'), 'SoloLetras');
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar y continuar' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('La contraseña nueva debe incluir al menos un número y un carácter especial.');
+    expect(api.auth.changePassword).not.toHaveBeenCalled();
+  });
+
   it('muestra el error del backend y permite cerrar sesión desde esa pantalla', async () => {
     await loginAs({ ...WORKER, must_change_password: true });
     await screen.findByRole('heading', { name: 'Actualiza tu contraseña' });

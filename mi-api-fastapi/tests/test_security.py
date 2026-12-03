@@ -664,6 +664,22 @@ def test_change_password_requires_the_correct_current_password(world, client_for
     assert worker.post(f"{API}/auth/login", json={"email": world.w1.email, "password": PASSWORD}).status_code == 200
 
 
+def test_change_password_requires_a_number_and_a_special_character(world, client_for):
+    from conftest import PASSWORD
+    worker = client_for(world.w1)
+    # Sin número ni carácter especial.
+    r = worker.post(f"{API}/auth/change-password", json={"current_password": PASSWORD, "new_password": "SoloLetras"}, headers=csrf(worker))
+    assert r.status_code == 422
+    # Con número pero sin carácter especial.
+    r = worker.post(f"{API}/auth/change-password", json={"current_password": PASSWORD, "new_password": "ClaveNueva2026"}, headers=csrf(worker))
+    assert r.status_code == 422
+    # Con carácter especial pero sin número.
+    r = worker.post(f"{API}/auth/change-password", json={"current_password": PASSWORD, "new_password": "Clave-Nueva"}, headers=csrf(worker))
+    assert r.status_code == 422
+    # No se tocó nada: sigue entrando con la contraseña original.
+    assert worker.post(f"{API}/auth/login", json={"email": world.w1.email, "password": PASSWORD}).status_code == 200
+
+
 def test_change_password_rejects_reusing_the_same_password(world, client_for):
     from conftest import PASSWORD
     worker = client_for(world.w1)
