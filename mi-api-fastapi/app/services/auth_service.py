@@ -50,10 +50,12 @@ def login(db: Session, *, email: str, password: str, ip: str | None, user_agent:
     user = get_by_email(db, email)
     now = datetime.now(timezone.utc)
     if not user:
-        # Se calcula un hash igual: sin esto, la respuesta rápida revela qué correos existen.
+        # El mensaje ahora sí distingue este caso (pedido explícito, documentado en el informe
+        # como una reducción deliberada de la protección contra enumeración de usuarios). Se
+        # sigue calculando un hash de relleno para no regalar además la pista de la velocidad.
         verify_password(password, _dummy_hash())
-        record_audit(db, action="LOGIN_FAILED", result="denied", ip=ip, user_agent=user_agent, details={"email": normalize_email(email)})
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Credenciales inválidas")
+        record_audit(db, action="LOGIN_FAILED", result="denied", ip=ip, user_agent=user_agent, details={"email": normalize_email(email), "reason": "unknown_email"})
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Usuario no encontrado")
     if _is_locked(user, now):
         raise HTTPException(status_code=423, detail="Cuenta bloqueada temporalmente")
     if not verify_password(password, user.password_hash):

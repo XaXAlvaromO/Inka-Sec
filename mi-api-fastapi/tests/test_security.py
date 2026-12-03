@@ -84,11 +84,16 @@ def test_huge_password_is_rejected_before_hashing(world):
     assert r.status_code == 422
 
 
-def test_unknown_email_and_wrong_password_look_identical(world, monkeypatch):
+def test_unknown_email_and_wrong_password_now_differ_by_design(world, monkeypatch):
+    """Antes, ambos casos respondían igual para no revelar qué correos existen (enumeración
+    de usuarios). Por pedido explícito, ahora el mensaje sí los distingue: se documenta esta
+    decisión en el informe como una reducción deliberada de esa protección."""
     client = TestClient(app)
     unknown = client.post(f"{API}/auth/login", json={"email": UNKNOWN, "password": "x"})
     wrong = start_login(client, world.w1, "x")
-    assert (unknown.status_code, unknown.json()) == (wrong.status_code, wrong.json())
+    assert unknown.status_code == wrong.status_code == 401
+    assert unknown.json()["detail"] == "Usuario no encontrado"
+    assert wrong.json()["detail"] == "Credenciales inválidas"
 
 
 def test_unknown_email_still_pays_the_hashing_cost(world, monkeypatch):

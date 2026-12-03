@@ -2,7 +2,7 @@
 import pytest
 from sqlalchemy import select
 
-from app.models.models import LearningModule
+from app.models.models import LearningModule, User
 from conftest import API, csrf
 
 
@@ -78,7 +78,13 @@ def test_admin_dashboard_and_reports(world, client_for):
     assert summary["total_users"] == 4 and summary["completed_modules"] == 2
     r = admin.get(f"{API}/admin/reports/export")
     assert r.status_code == 200 and "attachment" in r.headers["content-disposition"]
-    assert r.text.splitlines()[0] == "area,usuarios,usuarios_activos,avance_promedio_registrado,modulos_completados"
+    lines = r.text.splitlines()
+    assert lines[0] == "InkaSec — Reporte de seguridad y progreso de capacitación"
+    assert lines[1] == "Empresa,A"
+    assert lines[2] == "Generado por,admin (admin@x.pe)"
+    assert "Usuarios registrados,4" in lines
+    assert "Módulos completados (100%),2" in lines
+    assert "Área,Usuarios,Usuarios activos,Avance promedio registrado,Módulos completados" in lines
 
 
 def test_admin_user_lifecycle(world, client_for):
@@ -99,6 +105,45 @@ def test_admin_user_lifecycle(world, client_for):
     assert admin.delete(f"{API}/admin/users/{created['id']}", headers=csrf(admin)).status_code == 200
     audit = admin.get(f"{API}/admin/audit", params={"q": "Usuario creado"}).json()
     assert audit["total"] == 1 and audit["items"][0]["action"] == "USER_CREATED"
+
+
+def test_admin_resets_a_manager_or_workers_password(world, client_for):
+    """Cuando un trabajador o gestor olvida su contraseña, el administrador le genera una
+    nueva: nadie la ve, solo llega por correo, y la cuenta vuelve a pedir el cambio en el
+    primer ingreso (igual que una cuenta recién creada)."""
+    from conftest import RESET_OUTBOX, login
+    admin = client_for(world.adm)
+    for target in (world.w1, world.mgr):
+        r = admin.post(f"{API}/admin/users/{target.id}/reset-password", headers=csrf(admin))
+        assert r.status_code == 200 and r.json() == {"ok": True, "email_sent": True}
+        sent = RESET_OUTBOX[-1]
+        assert sent["to"] == target.email and sent["temporary_password"]
+        login_r = login(client_for(), target, sent["temporary_password"])
+        assert login_r.status_code == 200
+        assert login_r.json()["user"]["must_change_password"] is True
+
+
+def test_admin_cannot_reset_own_password_or_another_admins(world, client_for, db):
+    admin = client_for(world.adm)
+    assert admin.post(f"{API}/admin/users/{world.adm.id}/reset-password", headers=csrf(admin)).status_code == 400
+    other_admin = User(company_id=world.co.id, area_id=world.area.id, name="Otro admin", email="otroadmin@x.pe",
+                        password_hash=world.adm.password_hash, role="admin")
+    db.add(other_admin); db.commit()
+    assert admin.post(f"{API}/admin/users/{other_admin.id}/reset-password", headers=csrf(admin)).status_code == 400
+
+
+def test_admin_password_reset_rolls_back_if_email_fails(world, client_for, monkeypatch, db):
+    from app.api.routes import admin as admin_routes
+    from app.services.email_service import EmailDeliveryError
+
+    def boom(to, **kw): raise EmailDeliveryError("Fallo SMTP")
+    monkeypatch.setattr(admin_routes, "send_password_reset_email", boom)
+    admin = client_for(world.adm)
+    old_hash = world.w1.password_hash
+    r = admin.post(f"{API}/admin/users/{world.w1.id}/reset-password", headers=csrf(admin))
+    assert r.status_code == 503
+    db.expire_all()
+    assert db.get(User, world.w1.id).password_hash == old_hash
 
 
 def test_welcome_email_with_temporary_password_goes_to_every_new_user(world, client_for):

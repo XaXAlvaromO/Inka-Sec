@@ -27,7 +27,7 @@ from app.models.models import (
 from app.repositories.user_repository import get_by_email, list_by_company, normalize_email
 from app.schemas.user import ROLE_LABELS, user_row
 from app.services.audit_service import record_audit
-from app.services.email_service import EmailDeliveryError, send_welcome_email
+from app.services.email_service import EmailDeliveryError, send_welcome_email, send_password_reset_email
 
 SLUG_MAX_LENGTH = 80
 
@@ -137,6 +137,31 @@ def update_any_user(db: Session, *, actor: User, user_id: int, payload, ip: str 
     record_audit(db, action="ROLE_CHANGED" if old_role != u.role else "USER_UPDATED", result="success", user=actor, ip=ip, company_id=u.company_id,
                  details={"target_user_id": u.id, "old_role": old_role, "new_role": u.role, "by_superadmin": True})
     return {"ok": True}
+
+
+def reset_admin_password(db: Session, *, actor: User, user_id: int, ip: str | None) -> dict:
+    """Para cuando un administrador olvida su contraseña: el superadministrador le genera una
+    nueva (temporal), que solo llega por correo, igual que al crear la cuenta."""
+    u = _any_user_or_404(db, user_id)
+    _ensure_not_superadmin(u)
+    if u.id == actor.id:
+        raise HTTPException(400, "No puedes restablecer tu propia contraseña por aquí")
+    if u.role != "admin":
+        raise HTTPException(400, "Solo puedes restablecer la contraseña de un administrador")
+    temporary_password = secrets.token_urlsafe(15)
+    # Se envía primero: si el correo falla, la contraseña del administrador no cambia.
+    try:
+        send_password_reset_email(u.email, name=u.name, role_label=ROLE_LABELS["admin"], temporary_password=temporary_password)
+    except EmailDeliveryError:
+        raise HTTPException(503, "No pudimos enviar la nueva contraseña a ese correo. Intenta de nuevo en unos minutos.")
+    u.password_hash = hash_password(temporary_password)
+    u.password_changed_at = None
+    u.failed_login_attempts = 0
+    u.locked_until = None
+    db.commit()
+    record_audit(db, action="PASSWORD_RESET_BY_SUPERADMIN", result="success", user=actor, ip=ip, company_id=u.company_id,
+                 details={"target_user_id": u.id, "by_superadmin": True})
+    return {"ok": True, "email_sent": True}
 
 
 def _delete_company_cascade(db: Session, *, company_id: int) -> dict:

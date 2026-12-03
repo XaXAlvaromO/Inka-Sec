@@ -106,6 +106,26 @@ describe('Panel del superadministrador', () => {
     expect(onChanged).toHaveBeenCalled();
   });
 
+  it('restablece la contraseña de un administrador, pero no ofrece esa opción para gestor o trabajador', async () => {
+    const onChanged = vi.fn();
+    api.superadmin.companyUsers.mockResolvedValueOnce([
+      { id: 13, name: 'Admin Único', email: 'admin@lima.pe', area: 'Sin área', role: 'Administrador', status: 'Activo', twoFactor: true },
+      { id: 11, name: 'Ana Gestora', email: 'ana@lima.pe', area: 'Finanzas', role: 'Gestor', status: 'Activo', twoFactor: true },
+    ]);
+    render(<SuperadminViews companies={COMPANIES} onChanged={onChanged}/>);
+    await userEvent.click(screen.getAllByRole('button', { name: 'Ver equipo' })[0]);
+    const dialog = await screen.findByRole('dialog', { name: 'Equipo de Constructora Lima' });
+    const adminRow = within(dialog).getByText('admin@lima.pe').closest('tr');
+    const gestoraRow = within(dialog).getByText('ana@lima.pe').closest('tr');
+    expect(within(gestoraRow).queryByRole('button', { name: 'Restablecer contraseña' })).not.toBeInTheDocument();
+
+    api.superadmin.resetUserPassword.mockResolvedValueOnce({ ok: true, email_sent: true });
+    await userEvent.click(within(adminRow).getByRole('button', { name: 'Restablecer contraseña' }));
+    expect(api.superadmin.resetUserPassword).toHaveBeenCalledWith(13);
+    expect(await screen.findByText(/Se envió una nueva contraseña a Admin Único/)).toBeInTheDocument();
+    expect(onChanged).toHaveBeenCalled();
+  });
+
   it('al eliminar al único administrador, borra la empresa completa y cierra el equipo', async () => {
     const onChanged = vi.fn();
     api.superadmin.companyUsers.mockResolvedValueOnce([

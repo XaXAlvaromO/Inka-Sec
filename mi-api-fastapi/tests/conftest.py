@@ -45,6 +45,8 @@ PASSWORD = "Clave-Segura-2026"
 OUTBOX: list[tuple[str, str]] = []
 # Correos de bienvenida (gestores/administradores nuevos): dicts con to, name, role_label, temporary_password.
 WELCOME_OUTBOX: list[dict] = []
+# Correos de restablecimiento de contraseña (admin a gestor/trabajador, superadmin a admin): mismo formato.
+RESET_OUTBOX: list[dict] = []
 
 
 @pytest.fixture(autouse=True)
@@ -58,12 +60,16 @@ def _reset_rate_limiter():
 def _capture_login_codes(monkeypatch):
     OUTBOX.clear()
     WELCOME_OUTBOX.clear()
+    RESET_OUTBOX.clear()
     monkeypatch.setattr(auth_service, "send_login_code", lambda to, code: OUTBOX.append((to, code)))
     monkeypatch.setattr(admin_routes, "send_welcome_email", lambda to, **kw: WELCOME_OUTBOX.append({"to": to, **kw}))
     monkeypatch.setattr(superadmin_service, "send_welcome_email", lambda to, **kw: WELCOME_OUTBOX.append({"to": to, **kw}))
+    monkeypatch.setattr(admin_routes, "send_password_reset_email", lambda to, **kw: RESET_OUTBOX.append({"to": to, **kw}))
+    monkeypatch.setattr(superadmin_service, "send_password_reset_email", lambda to, **kw: RESET_OUTBOX.append({"to": to, **kw}))
     yield
     OUTBOX.clear()
     WELCOME_OUTBOX.clear()
+    RESET_OUTBOX.clear()
 
 
 def code_for(user) -> str:
