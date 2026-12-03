@@ -32,3 +32,8 @@ def update_user(user_id: int, payload: UserUpdate, request: Request, db: Session
 @router.delete("/users/{user_id}")
 def delete_user(user_id: int, request: Request, db: Session = Depends(get_db), user=Depends(require_roles("superadmin"))):
     return svc.delete_any_user(db, actor=user, user_id=user_id, ip=client_ip(request))
+
+
+@router.post("/users/{user_id}/reset-password")
+def reset_user_password(user_id: int, request: Request, db: Session = Depends(get_db), user=Depends(require_roles("superadmin"))):
+    return svc.reset_admin_password(db, actor=user, user_id=user_id, ip=client_ip(request))

@@ -86,6 +86,19 @@ function CompanyTeamModal({ company, onClose, onChanged }) {
     }
   }
 
+  async function resetPassword(user) {
+    setBusyId(user.id);
+    setError('');
+    try {
+      await api.superadmin.resetUserPassword(user.id);
+      onChanged(`Se envió una nueva contraseña a ${user.name}; deberá cambiarla en su próximo ingreso.`);
+    } catch (err) {
+      setError(errorMessage(err, 'No se pudo restablecer la contraseña.'));
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   async function confirmAndDelete() {
     setBusyId(confirmDelete.id);
     setError('');
@@ -129,6 +142,7 @@ function CompanyTeamModal({ company, onClose, onChanged }) {
                     <td>{u.status}</td>
                     <td>
                       <button type="button" className="text-button" disabled={busyId === u.id} onClick={() => toggleActive(u)}>{u.status === 'Activo' ? 'Desactivar' : 'Activar'}</button>{' '}
+                      {u.role === 'Administrador' && <button type="button" className="text-button" disabled={busyId === u.id} onClick={() => resetPassword(u)}>Restablecer contraseña</button>}{' '}
                       <button type="button" className="text-button danger-text" disabled={busyId === u.id} onClick={() => setConfirmDelete(u)}>Eliminar</button>
                     </td>
                   </tr>

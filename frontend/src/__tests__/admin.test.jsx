@@ -96,6 +96,30 @@ describe('administrador', () => {
     await userEvent.click(within(edit).getByRole('button', { name: 'Cancelar' }));
   });
 
+  it('restablece la contraseña de un gestor o trabajador (pero no la propia)', async () => {
+    api.admin.resetUserPassword.mockResolvedValueOnce({ ok: true, email_sent: true });
+    await openAdmin('/admin/usuarios');
+    // El propio administrador no puede restablecerse la contraseña desde aquí.
+    expect(screen.queryByRole('button', { name: 'Restablecer contraseña de Diego Vargas' })).not.toBeInTheDocument();
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Restablecer contraseña de Lucía Torres' }));
+    const dialog = screen.getByRole('dialog', { name: 'Restablecer contraseña' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Restablecer contraseña' }));
+    expect(api.admin.resetUserPassword).toHaveBeenCalledWith(2);
+    expect(await within(dialog).findByText(/Le enviamos una nueva contraseña/)).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Listo' }));
+    expect(await screen.findByText('Contraseña restablecida: se le envió por correo.')).toBeInTheDocument();
+  });
+
+  it('muestra el error si falla el restablecimiento de contraseña', async () => {
+    api.admin.resetUserPassword.mockRejectedValueOnce(new ApiError('No pudimos enviar la nueva contraseña a ese correo. Intenta de nuevo en unos minutos.', 503));
+    await openAdmin('/admin/usuarios');
+    await userEvent.click(await screen.findByRole('button', { name: 'Restablecer contraseña de María López' }));
+    const dialog = screen.getByRole('dialog', { name: 'Restablecer contraseña' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Restablecer contraseña' }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('No pudimos enviar la nueva contraseña');
+  });
+
   it('crea un área y filtra usuarios por área', async () => {
     api.admin.createArea.mockResolvedValueOnce({ id: 20, name: 'Legal' });
     await openAdmin('/admin/areas');

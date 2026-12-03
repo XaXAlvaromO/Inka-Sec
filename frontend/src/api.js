@@ -145,6 +145,7 @@ export const api = {
     createUser: (payload) => request('/admin/users', { method: 'POST', body: payload }),
     updateUser: (id, payload) => request(`/admin/users/${encodeURIComponent(id)}`, { method: 'PATCH', body: payload }),
     deleteUser: (id) => request(`/admin/users/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+    resetUserPassword: (id) => request(`/admin/users/${encodeURIComponent(id)}/reset-password`, { method: 'POST' }),
     exportReport: async () => {
       const response = await fetch(`${API_BASE_URL}/admin/reports/export`, {
         credentials: 'include',
@@ -164,5 +165,6 @@ export const api = {
     companyUsers: (id) => request(`/superadmin/companies/${encodeURIComponent(id)}/users`),
     updateUser: (id, payload) => request(`/superadmin/users/${encodeURIComponent(id)}`, { method: 'PATCH', body: payload }),
     deleteUser: (id) => request(`/superadmin/users/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+    resetUserPassword: (id) => request(`/superadmin/users/${encodeURIComponent(id)}/reset-password`, { method: 'POST' }),
   },
 };

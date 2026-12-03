@@ -193,6 +193,27 @@ def test_superadmin_deleting_one_of_several_admins_keeps_the_company(world, clie
     assert remaining_admin is not None and remaining_admin.role == "admin"
 
 
+def test_superadmin_resets_an_admins_password(world, client_for):
+    """Cuando un administrador olvida su contraseña, el superadministrador le genera una
+    nueva: solo llega por correo, y la cuenta vuelve a pedir el cambio en el primer ingreso."""
+    from conftest import RESET_OUTBOX, login
+    sup = client_for(world.super)
+    r = sup.post(f"{API}/superadmin/users/{world.adm.id}/reset-password", headers=csrf(sup))
+    assert r.status_code == 200 and r.json() == {"ok": True, "email_sent": True}
+    sent = RESET_OUTBOX[-1]
+    assert sent["to"] == world.adm.email and sent["temporary_password"]
+    login_r = login(client_for(), world.adm, sent["temporary_password"])
+    assert login_r.status_code == 200
+    assert login_r.json()["user"]["must_change_password"] is True
+
+
+def test_superadmin_cannot_reset_a_manager_or_workers_password(world, client_for):
+    # Esos los resuelve el administrador de la empresa (app/api/routes/admin.py), no el superadmin.
+    sup = client_for(world.super)
+    assert sup.post(f"{API}/superadmin/users/{world.mgr.id}/reset-password", headers=csrf(sup)).status_code == 400
+    assert sup.post(f"{API}/superadmin/users/{world.w1.id}/reset-password", headers=csrf(sup)).status_code == 400
+
+
 def test_superadmin_account_can_never_be_demoted_deactivated_or_deleted(world, client_for, db):
     sup = client_for(world.super)
     url = f"{API}/superadmin/users/{world.super.id}"
