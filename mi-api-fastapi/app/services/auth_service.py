@@ -2,7 +2,7 @@ import secrets
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 from uuid import uuid4
-from sqlalchemy import select, update
+from sqlalchemy import and_, select, update
 from sqlalchemy.orm import Session
 from fastapi import HTTPException, status
 from app.models.models import User, AuthChallenge
@@ -85,7 +85,7 @@ def login(db: Session, *, email: str, password: str, ip: str | None, user_agent:
     db.commit()
     token = create_access_token(user_id=user.id, role=user.role, company_id=user.company_id)
     record_audit(db, action="LOGIN_SUCCESS", result="success", user=user, ip=ip, user_agent=user_agent)
-    return {"requires_2fa": False, "user": public_user(user)}, token
+    return {"requires_2fa": False, "user": public_user(db, user)}, token
 
 def _burn(db: Session, challenge: AuthChallenge, now: datetime) -> bool:
     """Marca el desafío como usado de forma atómica. False si otra petición ya lo usó."""
@@ -118,7 +118,7 @@ def verify_second_factor(db: Session, *, challenge_id: str, code: str, ip: str |
     db.commit()
     token = create_access_token(user_id=user.id, role=user.role, company_id=user.company_id)
     record_audit(db, action="LOGIN_SUCCESS_MFA", result="success", user=user, ip=ip, user_agent=user_agent)
-    return {"user": public_user(user)}, token
+    return {"user": public_user(db, user)}, token
 
 def password_needs_change(user: User, now: datetime | None = None) -> bool:
     """True si debe cambiar su contraseña antes de seguir: nunca la cambió (sigue con la
@@ -132,8 +132,24 @@ def password_needs_change(user: User, now: datetime | None = None) -> bool:
     return now - changed_at >= timedelta(days=PASSWORD_ROTATION_DAYS)
 
 
-def public_user(user: User) -> dict:
-    return {"id":user.id,"name":user.name,"email":user.email,"role":user.role,"area":user.area.name if user.area else None,"company_id":user.company_id,"must_change_password":password_needs_change(user)}
+def password_reset_contacts(db: Session, user: User) -> list[dict]:
+    """A quién debe escribirle esta persona si olvida su contraseña, para que sepa a quién
+    pedirle que se la restablezca (ver reset-password en app/api/routes/admin.py y
+    app/api/routes/superadmin.py). Un gestor o trabajador ve a los administradores activos de
+    su propia empresa; un administrador ve a los superadministradores activos de la plataforma.
+    El superadministrador no tiene a quién pedírselo (su contraseña se define en el servidor)."""
+    if user.role in ("worker", "manager"):
+        condition = and_(User.role == "admin", User.company_id == user.company_id, User.is_active.is_(True))
+    elif user.role == "admin":
+        condition = and_(User.role == "superadmin", User.is_active.is_(True))
+    else:
+        return []
+    rows = db.execute(select(User.name, User.email).where(condition).order_by(User.name)).all()
+    return [{"name": name, "email": email} for name, email in rows]
+
+
+def public_user(db: Session, user: User) -> dict:
+    return {"id":user.id,"name":user.name,"email":user.email,"role":user.role,"area":user.area.name if user.area else None,"company_id":user.company_id,"must_change_password":password_needs_change(user),"password_reset_contacts":password_reset_contacts(db, user)}
 
 
 def change_password(db: Session, *, user: User, current_password: str, new_password: str, ip: str | None, user_agent: str | None) -> dict:
@@ -150,4 +166,4 @@ def change_password(db: Session, *, user: User, current_password: str, new_passw
     _clear_failures(user)
     db.commit()
     record_audit(db, action="PASSWORD_CHANGED", result="success", user=user, ip=ip, user_agent=user_agent)
-    return public_user(user)
+    return public_user(db, user)

@@ -10,7 +10,7 @@ import App from '../App';
 import { api, ApiError } from '../api';
 import fixtures from '../test/fixtures/manager.json';
 
-const MANAGER = { id: 2, name: 'Lucía Torres', email: 'gestor@inkasec.pe', role: 'manager', area: 'RR. HH.' };
+const MANAGER = { id: 2, name: 'Lucía Torres', email: 'gestor@inkasec.pe', role: 'manager', area: 'RR. HH.', password_reset_contacts: [{ name: 'Diego Vargas', email: 'admin@inkasec.pe' }] };
 const ASSIGNMENT = { id: 31, item_type: 'module', title: 'Bloquea tu computadora siempre', target: 'Área Finanzas', due: 'Vence el 30/11/2026' };
 
 beforeEach(() => {
@@ -178,5 +178,14 @@ describe('gestor de contenido', () => {
     await go('Asignaciones');
     expect(await screen.findByText('Nada publicado todavía')).toBeInTheDocument();
     expect(screen.getByText('Sin asignaciones')).toBeInTheDocument();
+  });
+
+  it('muestra a quién pedirle el restablecimiento de contraseña (su administrador)', async () => {
+    await openManager();
+    await userEvent.click(screen.getByRole('button', { name: 'Abrir menú de usuario' }));
+    const popover = document.querySelector('.inka-profile-popover');
+    expect(popover).toHaveTextContent('tu administrador');
+    expect(popover).toHaveTextContent('Diego Vargas');
+    expect(popover).toHaveTextContent('admin@inkasec.pe');
   });
 });

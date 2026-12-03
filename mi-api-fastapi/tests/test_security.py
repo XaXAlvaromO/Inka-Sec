@@ -721,3 +721,43 @@ def test_password_must_be_changed_again_after_90_days(world, client_for, db):
 
     r = login(TestClient(app), stale_user, password="Otra-Clave-2026")
     assert r.status_code == 200 and r.json()["user"]["must_change_password"] is True
+
+
+# -------------------------------------------------------------------- a quién pedirle el restablecimiento
+
+def test_worker_and_manager_see_their_companys_admin_as_reset_contact(world):
+    from conftest import login
+    for user in (world.w1, world.mgr):
+        r = login(TestClient(app), user)
+        contacts = r.json()["user"]["password_reset_contacts"]
+        assert contacts == [{"name": world.adm.name, "email": world.adm.email}]
+
+
+def test_admin_sees_the_superadmin_as_reset_contact(world):
+    from conftest import login
+    r = login(TestClient(app), world.adm)
+    contacts = r.json()["user"]["password_reset_contacts"]
+    assert contacts == [{"name": world.super.name, "email": world.super.email}]
+
+
+def test_superadmin_has_no_reset_contact(world):
+    from conftest import login
+    r = login(TestClient(app), world.super)
+    assert r.json()["user"]["password_reset_contacts"] == []
+
+
+def test_reset_contacts_only_include_active_admins_of_the_same_company(world, db):
+    from conftest import login
+    # El admin de la otra empresa nunca debería aparecer como contacto.
+    outsider_admin = User(company_id=world.other.id, area_id=None,
+                           name="admin-ajeno", email="admin-ajeno@x.pe", password_hash=world.adm.password_hash, role="admin")
+    db.add(outsider_admin); db.commit()
+    r = login(TestClient(app), world.w1)
+    contacts = r.json()["user"]["password_reset_contacts"]
+    assert contacts == [{"name": world.adm.name, "email": world.adm.email}]
+
+    # Un admin desactivado tampoco debería figurar.
+    world.adm.is_active = False
+    db.commit()
+    r2 = login(TestClient(app), world.w1)
+    assert r2.json()["user"]["password_reset_contacts"] == []
