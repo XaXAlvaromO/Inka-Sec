@@ -153,7 +153,9 @@ export const api = {
       });
 
       if (!response.ok) {
-        throw new ApiError('No se pudo exportar el reporte.', response.status);
+        const contentType = response.headers.get('content-type') || '';
+        const data = contentType.includes('application/json') ? await response.json().catch(() => null) : null;
+        throw new ApiError(data?.detail || 'No se pudo exportar el reporte.', response.status, data);
       }
       return response.blob();
     },

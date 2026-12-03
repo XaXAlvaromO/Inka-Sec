@@ -43,10 +43,11 @@ def admin_report_summary(db: Session, company_id: int) -> dict:
         select(func.count(User.id), func.sum(case((User.is_active.is_(True), 1), else_=0)))
         .where(User.company_id == company_id)
     ).one()
-    overall_average, total_completed = db.execute(
+    overall_average, total_completed, progress_records = db.execute(
         select(
             func.avg(ModuleProgress.progress),
             func.sum(case((ModuleProgress.progress >= 100, 1), else_=0)),
+            func.count(ModuleProgress.id),
         )
         .join(User, User.id == ModuleProgress.user_id)
         .where(User.company_id == company_id)
@@ -56,5 +57,9 @@ def admin_report_summary(db: Session, company_id: int) -> dict:
         "active_users": active_users or 0,
         "average_progress": round(overall_average) if overall_average is not None else None,
         "completed_modules": total_completed or 0,
+        # Cuántos módulos tienen al menos un avance registrado (cualquier fila en module_progress,
+        # completado o no). Lo usa /admin/reports/export para exigir un mínimo antes de exportar
+        # (ver MIN_PROGRESS_RECORDS_FOR_EXPORT en app/api/routes/admin.py).
+        "progress_records": progress_records or 0,
         "areas": areas,
     }

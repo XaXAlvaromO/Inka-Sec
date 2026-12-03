@@ -18,6 +18,8 @@ from app.schemas.user import UserCreate, UserUpdate, user_row, ROLE_LABELS
 from app.services.email_service import EmailDeliveryError, send_welcome_email, send_password_reset_email
 from app.services.starter_content import seed_starter_content_if_empty
 router=APIRouter(prefix="/admin",tags=["admin"])
+# Exportar un CSV con 0 o 1 avances registrados no deja nada que analizar; se exige un mínimo.
+MIN_PROGRESS_RECORDS_FOR_EXPORT = 2
 AUDIT_ACTION_LABELS={"LOGIN_SUCCESS":"Inicio de sesión","LOGIN_SUCCESS_MFA":"Inicio de sesión con 2FA","LOGIN_FAILED":"Inicio de sesión fallido","MFA_FAILED":"Verificación 2FA fallida","USER_CREATED":"Usuario creado","USER_UPDATED":"Usuario actualizado","USER_DELETED":"Usuario eliminado","ROLE_CHANGED":"Rol actualizado","AREA_CREATED":"Área creada","COMPANY_DELETED":"Empresa eliminada","PASSWORD_CHANGED":"Contraseña actualizada","PASSWORD_CHANGE_FAILED":"Cambio de contraseña fallido","PASSWORD_RESET_BY_ADMIN":"Contraseña restablecida por un administrador","PASSWORD_RESET_BY_SUPERADMIN":"Contraseña restablecida por el superadministrador"}
 
 class AreaCreate(BaseModel):
@@ -143,6 +145,8 @@ def _percent_or(value, fallback: str) -> str:
 @router.get("/reports/export")
 def export_report(db:Session=Depends(get_db),admin=Depends(require_roles("admin"))):
     report=admin_report_summary(db,admin.company_id)
+    if report["progress_records"] < MIN_PROGRESS_RECORDS_FOR_EXPORT:
+        raise HTTPException(status_code=409, detail=f"Se necesitan al menos {MIN_PROGRESS_RECORDS_FOR_EXPORT} avances de módulo registrados para exportar el reporte.")
     company=db.get(Company,admin.company_id)
     generated_at=datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
     sio=StringIO(); w=csv.writer(sio)

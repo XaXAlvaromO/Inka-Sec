@@ -161,7 +161,11 @@ describe('descargas', () => {
   it('avisa si la descarga falla', async () => {
     fetchMock.mockReturnValueOnce(respond(404, { detail: 'No' }));
     await expect(api.worker.certificatePdf(5)).rejects.toThrow('No se pudo descargar el certificado.');
+    // Ahora sí propaga el motivo exacto del backend (p. ej. que faltan avances registrados),
+    // en vez de ocultarlo detrás de un mensaje genérico.
     fetchMock.mockReturnValueOnce(respond(403, { detail: 'No' }));
+    await expect(api.admin.exportReport()).rejects.toThrow('No');
+    fetchMock.mockReturnValueOnce(respond(409, null));
     await expect(api.admin.exportReport()).rejects.toThrow('No se pudo exportar el reporte.');
   });
 });
