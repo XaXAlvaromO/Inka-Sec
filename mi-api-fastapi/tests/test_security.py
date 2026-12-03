@@ -640,3 +640,63 @@ def test_cors_allows_every_method_the_frontend_uses():
             "origin": "http://localhost:5173", "access-control-request-method": method,
             "access-control-request-headers": "content-type,x-csrf-token"})
         assert r.status_code == 200, method
+
+
+# -------------------------------------------------------------------- cambio de contraseña (primer ingreso y 90 días)
+
+def test_login_flags_new_accounts_to_change_their_password(world, client_for):
+    from conftest import login
+    # world.w1/mgr/adm nacen con password_changed_at=None (contraseña "temporal" de la fixture):
+    # deben cambiarla antes de seguir. El superadministrador queda fuera de esta política.
+    for user in (world.w1, world.mgr, world.adm):
+        r = login(TestClient(app), user)
+        assert r.status_code == 200 and r.json()["user"]["must_change_password"] is True
+    r = login(TestClient(app), world.super)
+    assert r.status_code == 200 and r.json()["user"]["must_change_password"] is False
+
+
+def test_change_password_requires_the_correct_current_password(world, client_for):
+    worker = client_for(world.w1)
+    from conftest import PASSWORD
+    r = worker.post(f"{API}/auth/change-password", json={"current_password": "clave-incorrecta", "new_password": "Otra-Clave-2026"}, headers=csrf(worker))
+    assert r.status_code == 401
+    # No se tocó nada: sigue entrando con la contraseña original.
+    assert worker.post(f"{API}/auth/login", json={"email": world.w1.email, "password": PASSWORD}).status_code == 200
+
+
+def test_change_password_rejects_reusing_the_same_password(world, client_for):
+    from conftest import PASSWORD
+    worker = client_for(world.w1)
+    r = worker.post(f"{API}/auth/change-password", json={"current_password": PASSWORD, "new_password": PASSWORD}, headers=csrf(worker))
+    assert r.status_code == 400
+
+
+def test_change_password_clears_the_must_change_flag_and_old_password_stops_working(world, client_for, db):
+    from conftest import PASSWORD
+    worker = client_for(world.w1)
+    r = worker.post(f"{API}/auth/change-password", json={"current_password": PASSWORD, "new_password": "Otra-Clave-2026"}, headers=csrf(worker))
+    assert r.status_code == 200 and r.json()["user"]["must_change_password"] is False
+
+    fresh = TestClient(app)
+    assert fresh.post(f"{API}/auth/login", json={"email": world.w1.email, "password": PASSWORD}).status_code == 401
+    r = fresh.post(f"{API}/auth/login", json={"email": world.w1.email, "password": "Otra-Clave-2026"})
+    assert r.status_code == 200 and r.json()["user"]["must_change_password"] is False
+
+    db.expire_all()
+    assert db.get(User, world.w1.id).password_changed_at is not None
+    audit = db.scalar(select(AuditLog).where(AuditLog.action == "PASSWORD_CHANGED", AuditLog.user_id == world.w1.id))
+    assert audit is not None and audit.result == "success"
+
+
+def test_password_must_be_changed_again_after_90_days(world, client_for, db):
+    from conftest import PASSWORD, login
+    worker = client_for(world.w1)
+    r = worker.post(f"{API}/auth/change-password", json={"current_password": PASSWORD, "new_password": "Otra-Clave-2026"}, headers=csrf(worker))
+    assert r.status_code == 200 and r.json()["user"]["must_change_password"] is False
+
+    stale_user = db.get(User, world.w1.id)
+    stale_user.password_changed_at = datetime.now(timezone.utc) - timedelta(days=91)
+    db.commit()
+
+    r = login(TestClient(app), stale_user, password="Otra-Clave-2026")
+    assert r.status_code == 200 and r.json()["user"]["must_change_password"] is True

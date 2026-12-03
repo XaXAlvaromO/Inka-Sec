@@ -33,37 +33,35 @@ describe('Panel del superadministrador', () => {
     const onChanged = vi.fn();
     api.superadmin.createCompany.mockResolvedValueOnce({
       company: { id: 3, name: 'Nueva Empresa SAC', slug: 'nueva-empresa-sac' },
-      id: 9, name: 'Rosa Admin', email: 'rosa@nueva.pe', role: 'Administrador', status: 'Activo', twoFactor: true,
-      temporary_password: 'clave-temporal-123', email_sent: true,
+      id: 9, name: 'Rosa Admin', email: 'rosa@gmail.com', role: 'Administrador', status: 'Activo', twoFactor: true,
+      email_sent: true,
     });
     render(<SuperadminViews companies={COMPANIES} onChanged={onChanged}/>);
     await userEvent.click(screen.getByRole('button', { name: '+ Nueva empresa' }));
     const dialog = screen.getByRole('dialog', { name: 'Nueva empresa' });
     await userEvent.type(within(dialog).getByLabelText('Nombre de la empresa'), 'Nueva Empresa SAC');
     await userEvent.type(within(dialog).getByLabelText('Nombre del administrador'), 'Rosa Admin');
-    await userEvent.type(within(dialog).getByLabelText('Correo del administrador'), 'rosa@nueva.pe');
+    await userEvent.type(within(dialog).getByLabelText(/Correo del administrador/), 'rosa@gmail.com');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Crear empresa' }));
-    expect(api.superadmin.createCompany).toHaveBeenCalledWith({ company_name: 'Nueva Empresa SAC', admin_name: 'Rosa Admin', admin_email: 'rosa@nueva.pe' });
-    expect(await screen.findByText('Le enviamos un correo con su contraseña inicial.')).toBeInTheDocument();
+    expect(api.superadmin.createCompany).toHaveBeenCalledWith({ company_name: 'Nueva Empresa SAC', admin_name: 'Rosa Admin', admin_email: 'rosa@gmail.com' });
+    expect(await screen.findByText(/Le enviamos un correo con su contraseña inicial/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Listo' }));
     expect(onChanged).toHaveBeenCalledTimes(1);
     expect(screen.getByText('Empresa creada correctamente.')).toBeInTheDocument();
   });
 
-  it('si el correo de bienvenida falla, muestra la contraseña temporal para entregarla a mano', async () => {
-    api.superadmin.createCompany.mockResolvedValueOnce({
-      company: { id: 3, name: 'Otra Empresa', slug: 'otra-empresa' },
-      id: 9, name: 'Juan Admin', email: 'juan@otra.pe', role: 'Administrador', status: 'Activo', twoFactor: true,
-      temporary_password: 'clave-de-respaldo', email_sent: false,
-    });
+  it('si el correo de bienvenida falla, no crea la empresa y muestra el error', async () => {
+    // Ya no hay contraseña de respaldo que mostrar: si el correo falla, el backend revierte
+    // todo (empresa y administrador) para no dejar una cuenta sin contraseña conocida.
+    api.superadmin.createCompany.mockRejectedValueOnce(new ApiError('No pudimos enviar la contraseña inicial a ese correo. Verifica el correo e intenta de nuevo.', 503));
     render(<SuperadminViews companies={COMPANIES} onChanged={vi.fn()}/>);
     await userEvent.click(screen.getByRole('button', { name: '+ Nueva empresa' }));
     const dialog = screen.getByRole('dialog', { name: 'Nueva empresa' });
     await userEvent.type(within(dialog).getByLabelText('Nombre de la empresa'), 'Otra Empresa');
     await userEvent.type(within(dialog).getByLabelText('Nombre del administrador'), 'Juan Admin');
-    await userEvent.type(within(dialog).getByLabelText('Correo del administrador'), 'juan@otra.pe');
+    await userEvent.type(within(dialog).getByLabelText(/Correo del administrador/), 'juan@gmail.com');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Crear empresa' }));
-    expect(await screen.findByText('clave-de-respaldo')).toBeInTheDocument();
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('No pudimos enviar la contraseña inicial');
   });
 
   it('muestra el error cuando el nombre de la empresa o el correo ya existen', async () => {
@@ -73,7 +71,7 @@ describe('Panel del superadministrador', () => {
     const dialog = screen.getByRole('dialog', { name: 'Nueva empresa' });
     await userEvent.type(within(dialog).getByLabelText('Nombre de la empresa'), 'Constructora Lima');
     await userEvent.type(within(dialog).getByLabelText('Nombre del administrador'), 'Otro');
-    await userEvent.type(within(dialog).getByLabelText('Correo del administrador'), 'otro@lima.pe');
+    await userEvent.type(within(dialog).getByLabelText(/Correo del administrador/), 'otro@gmail.com');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Crear empresa' }));
     expect(await screen.findByText('Ya existe una empresa con ese nombre')).toBeInTheDocument();
     // El formulario sigue abierto para corregir, no se cerró solo.
@@ -106,6 +104,26 @@ describe('Panel del superadministrador', () => {
     expect(api.superadmin.deleteUser).toHaveBeenCalledWith(12);
     expect(within(dialog).queryByText('luis@lima.pe')).not.toBeInTheDocument();
     expect(onChanged).toHaveBeenCalled();
+  });
+
+  it('al eliminar al único administrador, borra la empresa completa y cierra el equipo', async () => {
+    const onChanged = vi.fn();
+    api.superadmin.companyUsers.mockResolvedValueOnce([
+      { id: 13, name: 'Admin Único', email: 'admin@lima.pe', area: 'Sin área', role: 'Administrador', status: 'Activo', twoFactor: true },
+    ]);
+    render(<SuperadminViews companies={COMPANIES} onChanged={onChanged}/>);
+    await userEvent.click(screen.getAllByRole('button', { name: 'Ver equipo' })[0]);
+    const dialog = await screen.findByRole('dialog', { name: 'Equipo de Constructora Lima' });
+    const adminRow = within(dialog).getByText('admin@lima.pe').closest('tr');
+
+    api.superadmin.deleteUser.mockResolvedValueOnce({ ok: true, company_deleted: true });
+    await userEvent.click(within(adminRow).getByRole('button', { name: 'Eliminar' }));
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('se eliminará la empresa completa');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Sí, eliminar' }));
+    expect(api.superadmin.deleteUser).toHaveBeenCalledWith(13);
+    expect(screen.queryByRole('dialog', { name: 'Equipo de Constructora Lima' })).not.toBeInTheDocument();
+    expect(onChanged).toHaveBeenCalled();
+    expect(await screen.findByText('Se eliminó la empresa: no le quedaba ningún administrador.')).toBeInTheDocument();
   });
 
   it('muestra un estado vacío cuando la empresa todavía no tiene usuarios', async () => {

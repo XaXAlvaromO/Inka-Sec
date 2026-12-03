@@ -18,11 +18,42 @@ export class ApiError extends Error {
   }
 }
 
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// El backend gratuito de Render "duerme" tras un rato sin tráfico: la primera petición
+// después de eso puede tardar en despertarlo o fallar una vez mientras arranca. Eso es lo
+// que normalmente se siente como "la página falla al cargar, pero funciona si recargo".
+// Reintentamos automáticamente solo las LECTURAS (GET) para que la persona no vea ese error
+// — nunca una creación, edición o borrado, para no repetir por accidente una acción que sí
+// cambia datos.
+const RETRYABLE_STATUS = new Set([502, 503, 504]);
+const MAX_ATTEMPTS = 3;
+
+async function fetchWithWakeupRetry(url, init, canRetry) {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      const response = await fetch(url, init);
+      if (canRetry && RETRYABLE_STATUS.has(response.status) && attempt < MAX_ATTEMPTS) {
+        await sleep(attempt * 1500);
+        continue;
+      }
+      return response;
+    } catch (err) {
+      if (canRetry && attempt < MAX_ATTEMPTS) {
+        await sleep(attempt * 1500);
+        continue;
+      }
+      throw err;
+    }
+  }
+}
+
 async function request(path, options = {}) {
   const { body, headers = {}, ...rest } = options;
   const csrf = getCookie('inka_csrf');
+  const method = (rest.method || 'GET').toUpperCase();
 
-  const response = await fetch(`${API_BASE_URL}${path}`, {
+  const response = await fetchWithWakeupRetry(`${API_BASE_URL}${path}`, {
     credentials: 'include',
     cache: 'no-store',
     ...rest,
@@ -33,7 +64,7 @@ async function request(path, options = {}) {
       ...headers,
     },
     ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-  });
+  }, method === 'GET');
 
   if (response.status === 204) return null;
 
@@ -59,6 +90,7 @@ export const api = {
     verify2FA: (payload) => request('/auth/2fa/verify', { method: 'POST', body: payload }),
     me: () => request('/auth/me'),
     logout: () => request('/auth/logout', { method: 'POST' }),
+    changePassword: (payload) => request('/auth/change-password', { method: 'POST', body: payload }),
   },
 
   worker: {

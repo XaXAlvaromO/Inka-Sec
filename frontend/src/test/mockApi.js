@@ -9,7 +9,7 @@ export function createApiMock() {
   return {
     ApiError,
     api: {
-      auth: { me: vi.fn(), login: vi.fn(), verify2FA: vi.fn(), logout: vi.fn() },
+      auth: { me: vi.fn(), login: vi.fn(), verify2FA: vi.fn(), logout: vi.fn(), changePassword: vi.fn() },
       worker: {
         dashboard: vi.fn(), module: vi.fn(), saveComb: vi.fn(), gradeCapacity: vi.fn(), saveReflections: vi.fn(),
         completeModule: vi.fn(), answerChallenge: vi.fn(), checkStep: vi.fn(), certificates: vi.fn(),

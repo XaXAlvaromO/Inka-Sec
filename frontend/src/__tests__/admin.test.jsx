@@ -37,19 +37,19 @@ describe('administrador', () => {
     expect(within(table).queryByText('María López')).not.toBeInTheDocument();
   });
 
-  it('crea un usuario y muestra la contraseña inicial una sola vez', async () => {
-    api.admin.createUser.mockResolvedValueOnce({ id: 9, name: 'Nueva Persona', email: 'nueva@inkasec.pe', temporary_password: 'Temporal-1234' });
+  it('crea un usuario y confirma que la contraseña se envió solo por correo', async () => {
+    api.admin.createUser.mockResolvedValueOnce({ id: 9, name: 'Nueva Persona', email: 'nueva@gmail.com' });
     await openAdmin();
     await userEvent.click(await screen.findByRole('button', { name: 'Crear usuario' }));
     const dialog = screen.getByRole('dialog', { name: 'Crear usuario' });
     await userEvent.type(within(dialog).getByLabelText('Nombre completo'), ' Nueva Persona ');
-    await userEvent.type(within(dialog).getByLabelText('Correo corporativo'), 'nueva@inkasec.pe');
+    await userEvent.type(within(dialog).getByLabelText(/Correo personal/), 'nueva@gmail.com');
     await userEvent.selectOptions(within(dialog).getByLabelText('Rol'), 'manager');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Crear usuario' }));
-    expect(api.admin.createUser).toHaveBeenCalledWith(expect.objectContaining({ name: 'Nueva Persona', email: 'nueva@inkasec.pe', role: 'manager' }));
-    expect(await screen.findByText('Temporal-1234')).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Ya guardé los datos' }));
-    expect(screen.queryByText('Temporal-1234')).not.toBeInTheDocument();
+    expect(api.admin.createUser).toHaveBeenCalledWith(expect.objectContaining({ name: 'Nueva Persona', email: 'nueva@gmail.com', role: 'manager' }));
+    expect(await screen.findByText(/Su contraseña inicial se envió solo a ese correo/)).toBeInTheDocument();
+    expect(screen.queryByText(/Temporal-1234/)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Listo' }));
     expect(await screen.findByText('Usuario creado correctamente.')).toBeInTheDocument();
   });
 
@@ -59,7 +59,7 @@ describe('administrador', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Crear usuario' }));
     const dialog = screen.getByRole('dialog', { name: 'Crear usuario' });
     await userEvent.type(within(dialog).getByLabelText('Nombre completo'), 'Repetida');
-    await userEvent.type(within(dialog).getByLabelText('Correo corporativo'), 'gestor@inkasec.pe');
+    await userEvent.type(within(dialog).getByLabelText(/Correo personal/), 'gestor@gmail.com');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Crear usuario' }));
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('El correo ya está registrado');
     await userEvent.keyboard('{Escape}');

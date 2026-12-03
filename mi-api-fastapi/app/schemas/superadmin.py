@@ -1,5 +1,5 @@
-from pydantic import BaseModel, ConfigDict, Field
-from app.schemas.user import EMAIL_PATTERN
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+from app.schemas.user import EMAIL_PATTERN, validate_allowed_email_domain
 
 
 class CompanyCreate(BaseModel):
@@ -14,3 +14,8 @@ class CompanyCreate(BaseModel):
     company_name: str = Field(min_length=2, max_length=120)
     admin_name: str = Field(min_length=2, max_length=120)
     admin_email: str = Field(min_length=5, max_length=180, pattern=EMAIL_PATTERN)
+
+    @field_validator("admin_email")
+    @classmethod
+    def _admin_email_domain(cls, value: str) -> str:
+        return validate_allowed_email_domain(value)

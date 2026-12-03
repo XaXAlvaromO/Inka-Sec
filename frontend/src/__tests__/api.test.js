@@ -111,6 +111,45 @@ describe('request', () => {
   });
 });
 
+describe('reintento automático (Render dormido)', () => {
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('reintenta una LECTURA si la red falla y funciona a la segunda', async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    fetchMock.mockReturnValueOnce(respond(200, { ok: true }));
+    const promise = api.worker.dashboard();
+    await vi.advanceTimersByTimeAsync(1500);
+    await expect(promise).resolves.toEqual({ ok: true });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('reintenta una LECTURA si el backend responde 503 mientras despierta', async () => {
+    fetchMock.mockReturnValueOnce(respond(503, { detail: 'Despertando' }));
+    fetchMock.mockReturnValueOnce(respond(200, { companies: [] }));
+    const promise = api.superadmin.companies();
+    await vi.advanceTimersByTimeAsync(1500);
+    await expect(promise).resolves.toEqual({ companies: [] });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('se rinde tras 3 intentos y muestra el error', async () => {
+    fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
+    const promise = api.worker.dashboard();
+    const assertion = expect(promise).rejects.toThrow('Failed to fetch');
+    await vi.advanceTimersByTimeAsync(1500);
+    await vi.advanceTimersByTimeAsync(3000);
+    await assertion;
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it('nunca reintenta una escritura (POST/PUT/PATCH/DELETE), para no repetirla por accidente', async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await expect(api.admin.createUser({})).rejects.toThrow('Failed to fetch');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('descargas', () => {
   it('devuelve el archivo del certificado y del reporte', async () => {
     fetchMock.mockReturnValueOnce(respond(200, '%PDF', 'application/pdf'));

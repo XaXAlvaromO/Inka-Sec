@@ -9,6 +9,7 @@ from sqlalchemy import inspect, text
 from sqlalchemy.engine import Engine
 
 from app.models.challenge import Challenge, ChallengeAttempt
+from app.models.models import User
 
 # (modelo, columna). La definición sale del propio modelo, así no hay dos fuentes de verdad.
 NEW_COLUMNS = [
@@ -17,6 +18,7 @@ NEW_COLUMNS = [
     (ChallengeAttempt, "tries"),
     (ChallengeAttempt, "last_correct"),
     (ChallengeAttempt, "last_score"),
+    (User, "password_changed_at"),
 ]
 
 

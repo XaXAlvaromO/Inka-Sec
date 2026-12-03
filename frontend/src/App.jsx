@@ -74,12 +74,52 @@ function LoginPage() {
   );
 }
 
+function ForceChangePasswordPage() {
+  const { changePassword, logout } = useAuth();
+  const [form, setForm] = useState({ current_password: '', new_password: '', confirm: '' });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  async function submit(e) {
+    e.preventDefault();
+    setError('');
+    if (form.new_password !== form.confirm) { setError('Las contraseñas nuevas no coinciden.'); return; }
+    setBusy(true);
+    try { await changePassword({ current_password: form.current_password, new_password: form.new_password }); }
+    catch (err) { setError(err.message || 'No se pudo actualizar la contraseña.'); }
+    finally { setBusy(false); }
+  }
+
+  return (
+    <div className="login-page">
+      <ParticleNetwork maxParticles={120} />
+      <section className="login-brand-panel">
+        <div className="login-brand"><span className="inka-brand-mark"><Icon name="shield" size={20}/></span><span className="inka-brand-word">Inka<span>Sec</span></span></div>
+        <div className="login-message"><span className="eyebrow">SEGURIDAD DE TU CUENTA</span><h1>Crea tu <em>propia contraseña.</em></h1><p>Por tu seguridad, antes de continuar debes crear una contraseña propia: es tu primer ingreso con una contraseña temporal, o ya pasaron 90 días desde tu último cambio.</p></div>
+      </section>
+      <section className="login-form-panel">
+        <div className="login-card">
+          <form onSubmit={submit}>
+            <span className="eyebrow">CONTRASEÑA</span><h2>Actualiza tu contraseña</h2><p className="form-intro">Usa la contraseña que tienes ahora y elige una nueva, de al menos 8 caracteres.</p>
+            <label>Contraseña actual<input type="password" autoComplete="current-password" value={form.current_password} onChange={(e) => setForm({ ...form, current_password: e.target.value })} required /></label>
+            <label>Contraseña nueva<input type="password" autoComplete="new-password" value={form.new_password} onChange={(e) => setForm({ ...form, new_password: e.target.value })} minLength={8} required /></label>
+            <label>Confirma la contraseña nueva<input type="password" autoComplete="new-password" value={form.confirm} onChange={(e) => setForm({ ...form, confirm: e.target.value })} minLength={8} required /></label>
+            {error && <div className="form-error" role="alert">{error}</div>}
+            <button className="btn btn-primary btn-block btn-lg" disabled={busy}>{busy ? 'Guardando…' : 'Guardar y continuar'}</button>
+            <button className="text-link" type="button" onClick={logout}>Cerrar sesión</button>
+          </form>
+        </div>
+      </section>
+    </div>
+  );
+}
+
 function WorkerHome({ data, setView, onOpen, onChallenge }) {
   return <>
     <section className="page-hero compact-hero"><div><span className="eyebrow">TU RUTA DE APRENDIZAJE</span><h1>Aprende a protegerte <span>con decisiones simples.</span></h1><p>Continúa donde lo dejaste y practica con situaciones reales de tu trabajo.</p><div className="hero-actions"><button className="btn btn-primary" onClick={() => setView('modulos')}>Continuar aprendiendo <Icon name="chevron" size={17}/></button><button className="btn btn-secondary" onClick={() => setView('progreso')}>Ver mi progreso</button></div></div><article className="progress-summary"><div className="progress-ring" style={{ '--value': `${data.progress * 3.6}deg` }}><span><strong>{data.progress}%</strong><small>completado</small></span></div><div><small>Avance general</small><h3>Tu constancia está dando resultados</h3><p>Completa 2 módulos más para finalizar la ruta básica.</p></div></article></section>
     <section className="stats-grid">{data.stats.map((item) => <StatCard key={item.label} item={item}/>)}</section>
     <section className="two-col-grid"><article className="panel"><div className="panel-head"><div><span className="eyebrow">ASIGNADOS A TI</span><h2>Continúa aprendiendo</h2></div><button className="text-button" onClick={() => setView('modulos')}>Ver todos</button></div><ModuleList modules={data.modules} onOpen={onOpen} /></article><ChallengeCard challenge={data.challenge} onResolve={onChallenge}/></section>
-    <section className="two-col-grid lower"><article className="panel"><div className="panel-head"><div><span className="eyebrow">MEJORA CONTINUA</span><h2>Temas a reforzar</h2></div></div><div className="topic-list">{data.weakTopics.map((item) => <div key={item.name}><span className="topic-icon"><Icon name={item.icon}/></span><div><strong>{item.name}</strong><small>{item.errors} errores recientes</small></div><div className="topic-score"><b>{item.score}%</b><ProgressBar value={item.score}/></div></div>)}</div></article><CertificateHomeCard summary={data.certificates} setView={setView}/></section>
+    <section className="two-col-grid lower"><article className="panel"><div className="panel-head"><div><span className="eyebrow">MEJORA CONTINUA</span><h2>Temas a reforzar</h2></div></div><div className="topic-list">{(data.weakTopics || []).map((item) => <div key={item.name}><span className="topic-icon"><Icon name={item.icon}/></span><div><strong>{item.name}</strong><small>{item.errors} errores recientes</small></div><div className="topic-score"><b>{item.score}%</b><ProgressBar value={item.score}/></div></div>)}</div></article><CertificateHomeCard summary={data.certificates} setView={setView}/></section>
   </>;
 }
 
@@ -497,7 +537,7 @@ function WorkerViews({ data, view, setView, onRefresh, openModule, onOpenModule,
           <ProgressBar value={data.progress} />
 
           <div className="topic-list">
-            {data.weakTopics.map((item) => (
+            {(data.weakTopics || []).map((item) => (
               <div key={item.name}>
                 <span className="topic-icon">
                   <Icon name={item.icon} />
@@ -722,6 +762,7 @@ const AUDIT_LABELS = {
   LOGIN_FAILED: 'Inicio de sesión fallido', MFA_FAILED: 'Verificación 2FA fallida',
   USER_CREATED: 'Usuario creado', USER_UPDATED: 'Usuario actualizado',
   USER_DELETED: 'Usuario eliminado', ROLE_CHANGED: 'Rol actualizado', AREA_CREATED: 'Área creada',
+  COMPANY_DELETED: 'Empresa eliminada', PASSWORD_CHANGED: 'Contraseña actualizada', PASSWORD_CHANGE_FAILED: 'Cambio de contraseña fallido',
 };
 
 function UserTable({ rows, search, setSearch, onEdit, onDelete, currentUserId, areaFilter = '' }) {
@@ -857,7 +898,7 @@ function ManagerEditorModal({ kind, id, topics, onClose, onSaved }) {
   return <Modal title={title} onClose={onClose}>{body}</Modal>;
 }
 
-class ErrorBoundary extends Component {
+export class ErrorBoundary extends Component {
   constructor(props) {
     super(props);
     this.state = { failed: false };
@@ -867,13 +908,23 @@ class ErrorBoundary extends Component {
     return { failed: true };
   }
 
-  componentDidCatch(error) {
-    console.error('Error al mostrar la sección', error);
+  componentDidCatch(error, info) {
+    // El detalle del error se queda solo en la consola del navegador (herramientas de
+    // desarrollador), nunca en la pantalla: mostrarlo ahí sería informacion que una persona
+    // con malas intenciones podría aprovechar.
+    console.error('Error al mostrar la sección', error, info);
   }
 
   render() {
     if (this.state.failed) {
-      return <div className="fatal-state inside"><h2>No pudimos mostrar esta sección</h2><p>Recarga la página. Si vuelve a pasar, avisa al administrador.</p><button className="btn btn-secondary" onClick={() => window.location.reload()}>Recargar</button></div>;
+      return <div className="fatal-state inside">
+        <h2>No pudimos mostrar esta sección</h2>
+        <p>Puedes volver al inicio o recargar la página. Si vuelve a pasar, avisa al administrador.</p>
+        <div className="modal-actions">
+          {this.props.onReset && <button type="button" className="btn btn-secondary" onClick={() => { this.setState({ failed: false }); this.props.onReset(); }}>Volver al inicio</button>}
+          <button type="button" className="btn btn-secondary" onClick={() => window.location.reload()}>Recargar</button>
+        </div>
+      </div>;
     }
     return this.props.children;
   }
@@ -884,14 +935,14 @@ function AdminCreateUserModal({ onClose, onCreated, areas = [] }) {
   async function submit(e) {
     e.preventDefault(); setBusy(true); setError('');
     try {
-      const { temporary_password, ...user } = await api.admin.createUser({ ...form, name: form.name.trim(), email: form.email.trim(), area: form.area.trim() });
+      const user = await api.admin.createUser({ ...form, name: form.name.trim(), email: form.email.trim(), area: form.area.trim() });
       await onCreated(user);
-      setCreated({ email: user.email, temporary_password });
+      setCreated({ email: user.email });
     } catch (err) { setError(err.message); }
     finally { setBusy(false); }
   }
-  if (created) return <Modal title="Usuario creado" onClose={onClose}><div className="created-user-credentials"><p>Guarda estos datos ahora y entrégalos al usuario por un canal seguro. Se muestran una sola vez.</p><div><strong>Correo</strong><code>{created.email}</code></div><div><strong>Contraseña inicial</strong><code>{created.temporary_password}</code></div><p className="form-note">Gestores y administradores recibirán un código en su correo cada vez que inicien sesión.</p><div className="modal-actions"><button type="button" className="btn btn-primary" onClick={onClose}>Ya guardé los datos</button></div></div></Modal>;
-  return <Modal title="Crear usuario" onClose={onClose}><form className="modal-form" onSubmit={submit}><label>Nombre completo<input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required maxLength={120}/></label><label>Correo corporativo<input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required/></label><div className="form-grid"><label>Área<select value={form.area} onChange={(e) => setForm({ ...form, area: e.target.value })} required><option value="" disabled>Selecciona un área</option>{areas.map((area) => <option key={area.id || area.name} value={area.name}>{area.name}</option>)}</select></label><label>Rol<select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}><option value="worker">Trabajador</option><option value="manager">Gestor</option><option value="admin">Administrador</option></select></label></div><p className="form-note">Las áreas se crean en «Áreas y roles». Gestores y administradores iniciarán sesión con un código que llega a su correo.</p>{error && <div className="form-error" role="alert">{error}</div>}<div className="modal-actions"><button type="button" className="btn btn-secondary" onClick={onClose}>Cancelar</button><button className="btn btn-primary" disabled={busy || !form.area}>{busy ? 'Creando…' : 'Crear usuario'}</button></div></form></Modal>;
+  if (created) return <Modal title="Usuario creado" onClose={onClose}><div className="created-user-credentials"><p>Ya se creó la cuenta de <strong>{created.email}</strong>. Su contraseña inicial se envió solo a ese correo: nadie más puede verla, ni siquiera aquí.</p><p className="form-note">Deberá cambiarla al iniciar sesión por primera vez.</p><div className="modal-actions"><button type="button" className="btn btn-primary" onClick={onClose}>Listo</button></div></div></Modal>;
+  return <Modal title="Crear usuario" onClose={onClose}><form className="modal-form" onSubmit={submit}><label>Nombre completo<input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required maxLength={120}/></label><label>Correo personal (gmail.com, hotmail.com u outlook.com)<input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required/></label><div className="form-grid"><label>Área<select value={form.area} onChange={(e) => setForm({ ...form, area: e.target.value })} required><option value="" disabled>Selecciona un área</option>{areas.map((area) => <option key={area.id || area.name} value={area.name}>{area.name}</option>)}</select></label><label>Rol<select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}><option value="worker">Trabajador</option><option value="manager">Gestor</option><option value="admin">Administrador</option></select></label></div><p className="form-note">Las áreas se crean en «Áreas y roles». A esta persona le llegará su contraseña inicial solo por correo (debe ser gmail.com, hotmail.com u outlook.com) y deberá cambiarla en su primer ingreso. Gestores y administradores además reciben un código en su correo cada vez que inicien sesión.</p>{error && <div className="form-error" role="alert">{error}</div>}<div className="modal-actions"><button type="button" className="btn btn-secondary" onClick={onClose}>Cancelar</button><button className="btn btn-primary" disabled={busy || !form.area}>{busy ? 'Creando…' : 'Crear usuario'}</button></div></form></Modal>;
 }
 
 function AdminCreateAreaModal({ onClose, onCreated }) {
@@ -1013,6 +1064,7 @@ function AuthenticatedApp() {
 
   if (loading) return <LoadingScreen/>;
   if (!user) return <LoginPage/>;
+  if (user.must_change_password) return <ForceChangePasswordPage/>;
   if (!['worker', 'manager', 'admin', 'superadmin'].includes(user.role)) return <div className="fatal-state"><h1>Acceso no autorizado</h1><p>Tu cuenta no tiene un rol válido asignado.</p></div>;
 
   async function refreshAdmin(message) {
@@ -1032,9 +1084,9 @@ function AuthenticatedApp() {
     } catch (err) { setNotice({ type: 'error', message: err.message || 'No se pudo exportar el CSV.' }); }
   }
 
-  const content = error ? <div className="fatal-state inside"><h2>No pudimos cargar esta sección</h2><p>{error}</p><button className="btn btn-secondary" onClick={() => { setError(''); setReloadKey((value) => value + 1); }}>Reintentar</button></div> : !data || dataView !== activeView ? <div className="panel admin-loading" role="status">Cargando sección…</div> : user.role === 'admin' ? <AdminViews data={data} view={view} onCreateUser={() => setModal('user')} onCreateArea={() => setModal('area')} onExport={exportReport} onEditUser={(item) => setModal({ type: 'edit', user: item })} onDeleteUser={(item) => setModal({ type: 'delete', user: item })} currentUserId={user.id} notice={notice} auditPage={auditPage} setAuditPage={setAuditPage} auditQuery={auditQuery} setAuditQuery={setAuditQuery}/> : user.role === 'manager' ? <ManagerViews data={data} view={activeView} onNew={(kind) => setManagerEditor({ kind, id: null })} onEdit={(row) => setManagerEditor({ kind: row.kind, id: row.id })} onChanged={() => setReloadKey((value) => value + 1)}/> : user.role === 'superadmin' ? <SuperadminViews companies={data.companies} onChanged={() => setReloadKey((value) => value + 1)}/> : <WorkerViews key={openModule ? `module-${openModule.id}` : view} data={data} view={view} setView={navigate} onRefresh={() => setReloadKey((value) => value + 1)} openModule={openModule} onOpenModule={openWorkerModule} onCloseModule={closeWorkerModule}/>;
+  const content = error ? <div className="fatal-state inside"><h2>No pudimos cargar esta sección</h2><p>{error}</p><button className="btn btn-secondary" onClick={() => { setError(''); setReloadKey((value) => value + 1); }}>Reintentar</button></div> : !data || dataView !== activeView ? <div className="panel admin-loading" role="status">Cargando sección…</div> : user.role === 'admin' ? <AdminViews data={data} view={view} onCreateUser={() => setModal('user')} onCreateArea={() => setModal('area')} onExport={exportReport} onEditUser={(item) => setModal({ type: 'edit', user: item })} onDeleteUser={(item) => setModal({ type: 'delete', user: item })} currentUserId={user.id} notice={notice} auditPage={auditPage} setAuditPage={setAuditPage} auditQuery={auditQuery} setAuditQuery={setAuditQuery}/> : user.role === 'manager' ? <ManagerViews data={data} view={activeView} onNew={(kind) => setManagerEditor({ kind, id: null })} onEdit={(row) => setManagerEditor({ kind: row.kind, id: row.id })} onChanged={() => setReloadKey((value) => value + 1)}/> : user.role === 'superadmin' ? <SuperadminViews companies={data.companies || []} onChanged={() => setReloadKey((value) => value + 1)}/> : <WorkerViews key={openModule ? `module-${openModule.id}` : view} data={data} view={view} setView={navigate} onRefresh={() => setReloadKey((value) => value + 1)} openModule={openModule} onOpenModule={openWorkerModule} onCloseModule={closeWorkerModule}/>;
 
-  return <InkaSecLayout activeView={navView} onViewChange={navigate} notifications={data?.notifications || []}><div className="inka-page-shell"><ErrorBoundary key={activeView}>{content}</ErrorBoundary></div>{managerEditor && <ManagerEditorModal kind={managerEditor.kind} id={managerEditor.id} topics={data?.topics || []} onClose={() => setManagerEditor(null)} onSaved={() => setReloadKey((value) => value + 1)}/>} {modal === 'user' && <AdminCreateUserModal onClose={() => setModal(null)} areas={data?.areas || []} onCreated={() => refreshAdmin('Usuario creado correctamente.')}/>} {modal === 'area' && <AdminCreateAreaModal onClose={() => setModal(null)} onCreated={() => refreshAdmin('Área creada correctamente.')}/>} {modal?.type === 'edit' && <AdminEditUserModal user={modal.user} currentUserId={user.id} onClose={() => setModal(null)} onSaved={() => refreshAdmin('Acceso actualizado correctamente.')}/>} {modal?.type === 'delete' && <AdminDeleteUserModal user={modal.user} onClose={() => setModal(null)} onDeleted={() => refreshAdmin('Usuario eliminado correctamente.')}/>}</InkaSecLayout>;
+  return <InkaSecLayout activeView={navView} onViewChange={navigate} notifications={data?.notifications || []}><div className="inka-page-shell"><ErrorBoundary key={activeView} onReset={() => navigate('inicio')}>{content}</ErrorBoundary></div>{managerEditor && <ManagerEditorModal kind={managerEditor.kind} id={managerEditor.id} topics={data?.topics || []} onClose={() => setManagerEditor(null)} onSaved={() => setReloadKey((value) => value + 1)}/>} {modal === 'user' && <AdminCreateUserModal onClose={() => setModal(null)} areas={data?.areas || []} onCreated={() => refreshAdmin('Usuario creado correctamente.')}/>} {modal === 'area' && <AdminCreateAreaModal onClose={() => setModal(null)} onCreated={() => refreshAdmin('Área creada correctamente.')}/>} {modal?.type === 'edit' && <AdminEditUserModal user={modal.user} currentUserId={user.id} onClose={() => setModal(null)} onSaved={() => refreshAdmin('Acceso actualizado correctamente.')}/>} {modal?.type === 'delete' && <AdminDeleteUserModal user={modal.user} onClose={() => setModal(null)} onDeleted={() => refreshAdmin('Usuario eliminado correctamente.')}/>}</InkaSecLayout>;
 }
 
 export default function App() {
