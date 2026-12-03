@@ -157,6 +157,15 @@ describe('administrador', () => {
     expect(await screen.findByText('No se pudo exportar el reporte.')).toBeInTheDocument();
   });
 
+  it('bloquea la exportación cuando hay menos de 2 avances registrados', async () => {
+    api.admin.reportSummary.mockResolvedValueOnce({ ...fixtures.report, progress_records: 1 });
+    await openAdmin('/admin/reportes');
+    const button = await screen.findByRole('button', { name: 'Exportar CSV' });
+    expect(button).toBeDisabled();
+    expect(screen.getByText(/Se necesitan al menos 2 avances de módulo registrados/)).toBeInTheDocument();
+    expect(api.admin.exportReport).not.toHaveBeenCalled();
+  });
+
   it('cambia de sección con la barra y muestra el error de carga', async () => {
     await openAdmin();
     await userEvent.click(await screen.findByRole('link', { name: /Auditoría/ }));

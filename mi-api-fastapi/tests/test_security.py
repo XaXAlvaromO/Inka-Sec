@@ -20,7 +20,7 @@ from app.core.security import hash_email_code
 from app.services import auth_service
 from app.services.email_service import EmailDeliveryError, mask_email
 from app.main import app
-from app.models.models import Area, AuditLog, AuthChallenge, CombResponse, Company, User
+from app.models.models import Area, AuditLog, AuthChallenge, CombResponse, Company, ModuleProgress, User
 from conftest import API, OUTBOX, code_for, csrf, start_login, wrong_code
 
 UNKNOWN = "nadie@x.pe"
@@ -388,7 +388,13 @@ def test_create_user_rejects_invalid_email(world, client_for):
 # -------------------------------------------------------------------- inyección
 
 def test_csv_formula_injection_is_neutralized(world, client_for, db):
-    db.add(Area(company_id=world.co.id, name='=HYPERLINK("http://evil.example","Clic")')); db.commit()
+    db.add(Area(company_id=world.co.id, name='=HYPERLINK("http://evil.example","Clic")'))
+    # El reporte exige al menos 2 avances registrados para poder exportarse (ver
+    # MIN_PROGRESS_RECORDS_FOR_EXPORT en app/api/routes/admin.py); esta prueba es sobre la
+    # inyección en el CSV, así que los registra directamente en vez de pasar por los retos.
+    db.add_all([ModuleProgress(user_id=world.w1.id, module_id=world.mods[0].id, progress=100),
+                ModuleProgress(user_id=world.w1.id, module_id=world.mods[1].id, progress=50)])
+    db.commit()
     csv = client_for(world.adm).get(f"{API}/admin/reports/export").text
     row = next(line for line in csv.splitlines() if "HYPERLINK" in line)
     assert row.startswith("\"'=HYPERLINK")                  # Excel lo muestra como texto, no lo ejecuta

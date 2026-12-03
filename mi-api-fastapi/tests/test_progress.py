@@ -75,7 +75,7 @@ def test_admin_dashboard_and_reports(world, client_for):
     assert dash["stats"][1]["value"] == "25%"                            # 2 de 8 posibles
     assert {u["id"]: u["progress"] for u in dash["users"]}[world.w1.id] == 50
     summary = admin.get(f"{API}/admin/reports/summary").json()
-    assert summary["total_users"] == 4 and summary["completed_modules"] == 2
+    assert summary["total_users"] == 4 and summary["completed_modules"] == 2 and summary["progress_records"] == 2
     r = admin.get(f"{API}/admin/reports/export")
     assert r.status_code == 200 and "attachment" in r.headers["content-disposition"]
     lines = r.text.splitlines()
@@ -85,6 +85,24 @@ def test_admin_dashboard_and_reports(world, client_for):
     assert "Usuarios registrados,4" in lines
     assert "Módulos completados (100%),2" in lines
     assert "Área,Usuarios,Usuarios activos,Avance promedio registrado,Módulos completados" in lines
+
+
+def test_cannot_export_report_with_fewer_than_two_progress_records(world, client_for):
+    # Sin ningún avance registrado: no hay nada que exportar.
+    admin = client_for(world.adm)
+    r = admin.get(f"{API}/admin/reports/export")
+    assert r.status_code == 409
+    assert r.json()["detail"] == "Se necesitan al menos 2 avances de módulo registrados para exportar el reporte."
+
+    # Con un solo avance registrado, sigue bloqueado.
+    worker = client_for(world.w1)
+    complete(worker, world.mods[0])
+    assert admin.get(f"{API}/admin/reports/export").status_code == 409
+
+    # Con dos avances (incluso del mismo trabajador), ya se puede exportar.
+    complete(worker, world.mods[1])
+    r = admin.get(f"{API}/admin/reports/export")
+    assert r.status_code == 200 and "attachment" in r.headers["content-disposition"]
 
 
 def test_admin_user_lifecycle(world, client_for):
