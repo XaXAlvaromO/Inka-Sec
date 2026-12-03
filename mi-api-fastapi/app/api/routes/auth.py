@@ -4,8 +4,8 @@ import secrets
 from app.db.session import get_db
 from app.core.config import settings
 from app.core.dependencies import client_ip, get_current_user
-from app.services.auth_service import login, verify_second_factor, public_user
-from app.schemas.auth import LoginIn, Verify2FAIn
+from app.services.auth_service import login, verify_second_factor, change_password, public_user
+from app.schemas.auth import LoginIn, Verify2FAIn, ChangePasswordIn
 
 router=APIRouter(prefix="/auth", tags=["auth"])
 
@@ -30,6 +30,10 @@ def verify_2fa_route(payload:Verify2FAIn, request:Request, response:Response, db
 
 @router.get("/me")
 def me(user=Depends(get_current_user)): return {"user":public_user(user)}
+
+@router.post("/change-password")
+def change_password_route(payload:ChangePasswordIn, request:Request, db:Session=Depends(get_db), user=Depends(get_current_user)):
+    return {"user": change_password(db, user=user, current_password=payload.current_password, new_password=payload.new_password, ip=client_ip(request), user_agent=request.headers.get("user-agent"))}
 
 @router.post("/logout")
 def logout(response:Response):

@@ -33,11 +33,7 @@ function CreateCompanyModal({ onClose, onCreated }) {
       <Modal title="Empresa creada" onClose={onCreated}>
         <div className="modal-form">
           <p><strong>{result.company.name}</strong> ya existe, con <strong>{result.name}</strong> ({result.email}) como su primer administrador.</p>
-          {result.email_sent ? (
-            <p>Le enviamos un correo con su contraseña inicial.</p>
-          ) : (
-            <p className="form-error" role="alert">No pudimos enviarle el correo de bienvenida. Entrégale esta contraseña temporal por otro medio: <code>{result.temporary_password}</code></p>
-          )}
+          <p>Le enviamos un correo con su contraseña inicial; nadie más puede verla, y deberá cambiarla en su primer ingreso.</p>
           <p className="admin-hint">Desde ahí, el administrador gestiona sus propias áreas, gestores y trabajadores.</p>
           <div className="modal-actions"><button type="button" className="btn btn-primary" onClick={onCreated}>Listo</button></div>
         </div>
@@ -50,8 +46,8 @@ function CreateCompanyModal({ onClose, onCreated }) {
       <form className="modal-form" onSubmit={submit}>
         <label>Nombre de la empresa<input value={form.company_name} onChange={(e) => setForm({ ...form, company_name: e.target.value })} required minLength={2} maxLength={120}/></label>
         <label>Nombre del administrador<input value={form.admin_name} onChange={(e) => setForm({ ...form, admin_name: e.target.value })} required minLength={2} maxLength={120}/></label>
-        <label>Correo del administrador<input type="email" value={form.admin_email} onChange={(e) => setForm({ ...form, admin_email: e.target.value })} required/></label>
-        <p className="form-note">El nombre distingue a esta empresa de las demás en este panel. El administrador recibirá su contraseña inicial por correo y, desde entonces, solo verá y gestionará su propia empresa.</p>
+        <label>Correo del administrador (gmail.com, hotmail.com u outlook.com)<input type="email" value={form.admin_email} onChange={(e) => setForm({ ...form, admin_email: e.target.value })} required/></label>
+        <p className="form-note">El nombre distingue a esta empresa de las demás en este panel. El administrador recibirá su contraseña inicial solo por correo (debe cambiarla en su primer ingreso) y, desde entonces, solo verá y gestionará su propia empresa.</p>
         {error && <div className="form-error" role="alert">{error}</div>}
         <div className="modal-actions">
           <button type="button" className="btn btn-secondary" onClick={onClose}>Cancelar</button>
@@ -94,7 +90,14 @@ function CompanyTeamModal({ company, onClose, onChanged }) {
     setBusyId(confirmDelete.id);
     setError('');
     try {
-      await api.superadmin.deleteUser(confirmDelete.id);
+      const result = await api.superadmin.deleteUser(confirmDelete.id);
+      if (result?.company_deleted) {
+        // Sin ningún administrador, la empresa completa se elimina: no queda nada que
+        // mostrar en este equipo, así que se cierra el modal (ver app/services/superadmin_service.py).
+        onChanged('Se eliminó la empresa: no le quedaba ningún administrador.');
+        onClose();
+        return;
+      }
       setUsers((rows) => rows.filter((u) => u.id !== confirmDelete.id));
       setConfirmDelete(null);
       onChanged();
@@ -136,7 +139,11 @@ function CompanyTeamModal({ company, onClose, onChanged }) {
         )}
         {confirmDelete && (
           <div className="form-error" role="alert">
-            <p>¿Eliminar a <strong>{confirmDelete.name}</strong>? Esta acción no se puede deshacer.</p>
+            {confirmDelete.role === 'Administrador' && users?.filter((u) => u.role === 'Administrador').length === 1 ? (
+              <p>¿Eliminar a <strong>{confirmDelete.name}</strong>? Es el único administrador de esta empresa: se eliminará la empresa completa, con todos sus usuarios, áreas, módulos y retos. Esta acción no se puede deshacer.</p>
+            ) : (
+              <p>¿Eliminar a <strong>{confirmDelete.name}</strong>? Esta acción no se puede deshacer.</p>
+            )}
             <div className="modal-actions">
               <button type="button" className="btn btn-secondary" onClick={() => setConfirmDelete(null)}>Cancelar</button>
               <button type="button" className="btn btn-primary" onClick={confirmAndDelete} disabled={busyId === confirmDelete.id}>Sí, eliminar</button>
@@ -186,7 +193,7 @@ export function SuperadminViews({ companies, onChanged }) {
         </div>
       )}
       {modal === 'create' && <CreateCompanyModal onClose={() => setModal(null)} onCreated={() => { setModal(null); refresh('Empresa creada correctamente.'); }}/>}
-      {modal?.company && <CompanyTeamModal company={modal.company} onClose={() => setModal(null)} onChanged={() => refresh('Usuario actualizado correctamente.')}/>}
+      {modal?.company && <CompanyTeamModal company={modal.company} onClose={() => setModal(null)} onChanged={(message) => refresh(message || 'Usuario actualizado correctamente.')}/>}
     </GenericPage>
   );
 }

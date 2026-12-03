@@ -15,6 +15,11 @@ LOCK_MINUTES = 15
 MAX_FAILED_ATTEMPTS = 3
 CHALLENGE_MINUTES = 5
 ROLES_WITH_2FA = {"admin", "manager", "superadmin"}
+# Pedido de Vero: administrador, gestor y trabajador cambian su contraseña al primer ingreso
+# (password_changed_at en None) y luego cada 90 días. El superadministrador queda fuera: su
+# cuenta no la crea esta API con una contraseña temporal, sino app/bootstrap_admin.py.
+ROLES_WITH_PASSWORD_POLICY = {"admin", "manager", "worker"}
+PASSWORD_ROTATION_DAYS = 90
 
 def _normalize_dt(value):
     if value is None: return None
@@ -113,5 +118,34 @@ def verify_second_factor(db: Session, *, challenge_id: str, code: str, ip: str |
     record_audit(db, action="LOGIN_SUCCESS_MFA", result="success", user=user, ip=ip, user_agent=user_agent)
     return {"user": public_user(user)}, token
 
+def password_needs_change(user: User, now: datetime | None = None) -> bool:
+    """True si debe cambiar su contraseña antes de seguir: nunca la cambió (sigue con la
+    temporal que se le entregó) o ya pasaron 90 días desde el último cambio."""
+    if user.role not in ROLES_WITH_PASSWORD_POLICY:
+        return False
+    changed_at = _normalize_dt(user.password_changed_at)
+    if changed_at is None:
+        return True
+    now = now or datetime.now(timezone.utc)
+    return now - changed_at >= timedelta(days=PASSWORD_ROTATION_DAYS)
+
+
 def public_user(user: User) -> dict:
-    return {"id":user.id,"name":user.name,"email":user.email,"role":user.role,"area":user.area.name if user.area else None,"company_id":user.company_id}
+    return {"id":user.id,"name":user.name,"email":user.email,"role":user.role,"area":user.area.name if user.area else None,"company_id":user.company_id,"must_change_password":password_needs_change(user)}
+
+
+def change_password(db: Session, *, user: User, current_password: str, new_password: str, ip: str | None, user_agent: str | None) -> dict:
+    """Cambio de contraseña por la propia persona: al primer ingreso (contraseña temporal) o
+    cada 90 días. Exige la contraseña actual para evitar que alguien con la sesión abierta
+    (pero sin la contraseña) se adueñe de la cuenta cambiándola."""
+    if not verify_password(current_password, user.password_hash):
+        record_audit(db, action="PASSWORD_CHANGE_FAILED", result="denied", user=user, ip=ip, user_agent=user_agent)
+        raise HTTPException(status_code=401, detail="La contraseña actual no es correcta")
+    if verify_password(new_password, user.password_hash):
+        raise HTTPException(status_code=400, detail="La nueva contraseña debe ser distinta a la actual")
+    user.password_hash = hash_password(new_password)
+    user.password_changed_at = datetime.now(timezone.utc)
+    _clear_failures(user)
+    db.commit()
+    record_audit(db, action="PASSWORD_CHANGED", result="success", user=user, ip=ip, user_agent=user_agent)
+    return public_user(user)

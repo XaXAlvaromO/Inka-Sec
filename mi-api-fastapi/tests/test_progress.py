@@ -82,14 +82,18 @@ def test_admin_dashboard_and_reports(world, client_for):
 
 
 def test_admin_user_lifecycle(world, client_for):
+    from conftest import WELCOME_OUTBOX
     admin = client_for(world.adm)
-    r = admin.post(f"{API}/admin/users", json={"name": "Nueva", "email": "Nueva@X.pe", "area": "Finanzas", "role": "worker"}, headers=csrf(admin))
+    r = admin.post(f"{API}/admin/users", json={"name": "Nueva", "email": "Nueva@Gmail.com", "area": "Finanzas", "role": "worker"}, headers=csrf(admin))
     assert r.status_code == 200
     created = r.json()
-    assert created["email"] == "nueva@x.pe" and "totp_setup_secret" not in created and "temporary_password" in created
+    # La contraseña temporal ya no viaja en la respuesta ni la ve el administrador: solo llega
+    # por correo (capturado aquí por WELCOME_OUTBOX, que simula ese correo en las pruebas).
+    assert created["email"] == "nueva@gmail.com" and "totp_setup_secret" not in created and "temporary_password" not in created
+    temp_password = WELCOME_OUTBOX[-1]["temporary_password"]
     new_user = client_for()
-    assert new_user.post(f"{API}/auth/login", json={"email": "nueva@x.pe", "password": created["temporary_password"]}).status_code == 200
-    assert admin.post(f"{API}/admin/users", json={"name": "Otra", "email": "nueva@x.pe", "area": "Finanzas"}, headers=csrf(admin)).status_code == 409
+    assert new_user.post(f"{API}/auth/login", json={"email": "nueva@gmail.com", "password": temp_password}).status_code == 200
+    assert admin.post(f"{API}/admin/users", json={"name": "Otra", "email": "nueva@gmail.com", "area": "Finanzas"}, headers=csrf(admin)).status_code == 409
     assert admin.patch(f"{API}/admin/users/{created['id']}", json={"is_active": False}, headers=csrf(admin)).status_code == 200
     assert new_user.get(f"{API}/auth/me").status_code == 401              # la sesión muere al desactivar
     assert admin.delete(f"{API}/admin/users/{created['id']}", headers=csrf(admin)).status_code == 200
@@ -97,30 +101,34 @@ def test_admin_user_lifecycle(world, client_for):
     assert audit["total"] == 1 and audit["items"][0]["action"] == "USER_CREATED"
 
 
-def test_welcome_email_goes_only_to_new_managers_and_admins(world, client_for):
+def test_welcome_email_with_temporary_password_goes_to_every_new_user(world, client_for):
     from conftest import WELCOME_OUTBOX
     admin = client_for(world.adm)
-    for role, label in (("manager", "Gestor"), ("admin", "Administrador")):
-        r = admin.post(f"{API}/admin/users", json={"name": f"Nuevo {role}", "email": f"{role}.nuevo@x.pe", "area": "Finanzas", "role": role}, headers=csrf(admin))
-        assert r.status_code == 200 and r.json()["email_sent"] is True
+    for role, label in (("manager", "Gestor"), ("admin", "Administrador"), ("worker", "Trabajador")):
+        r = admin.post(f"{API}/admin/users", json={"name": f"Nuevo {role}", "email": f"{role}.nuevo@gmail.com", "area": "Finanzas", "role": role}, headers=csrf(admin))
+        assert r.status_code == 200 and r.json()["email_sent"] is True and "temporary_password" not in r.json()
         sent = WELCOME_OUTBOX[-1]
-        assert sent["to"] == f"{role}.nuevo@x.pe" and sent["role_label"] == label
-        assert sent["temporary_password"] == r.json()["temporary_password"]
-    n = len(WELCOME_OUTBOX)
-    r = admin.post(f"{API}/admin/users", json={"name": "Trabajador", "email": "trab.nuevo@x.pe", "area": "Finanzas", "role": "worker"}, headers=csrf(admin))
-    assert r.status_code == 200 and r.json()["email_sent"] is False and len(WELCOME_OUTBOX) == n
+        assert sent["to"] == f"{role}.nuevo@gmail.com" and sent["role_label"] == label and sent["temporary_password"]
 
 
-def test_user_is_created_even_if_welcome_email_fails(world, client_for, monkeypatch):
+def test_create_user_rejects_disallowed_email_domain(world, client_for):
+    admin = client_for(world.adm)
+    r = admin.post(f"{API}/admin/users", json={"name": "Nueva", "email": "nueva@empresa.pe", "area": "Finanzas", "role": "worker"}, headers=csrf(admin))
+    assert r.status_code == 422
+
+
+def test_user_is_not_created_if_welcome_email_fails(world, client_for, monkeypatch):
+    # La contraseña inicial ya no se muestra en ninguna parte: si no pudo llegar al correo,
+    # no debe quedar una cuenta flotando con una contraseña que nadie conoce.
     from app.api.routes import admin as admin_routes
     from app.services.email_service import EmailDeliveryError
 
     def boom(to, **kw): raise EmailDeliveryError("Fallo SMTP")
     monkeypatch.setattr(admin_routes, "send_welcome_email", boom)
     admin = client_for(world.adm)
-    r = admin.post(f"{API}/admin/users", json={"name": "Gestora", "email": "gestora@x.pe", "area": "Finanzas", "role": "manager"}, headers=csrf(admin))
-    assert r.status_code == 200 and r.json()["email_sent"] is False and r.json()["temporary_password"]
-    assert any(u["email"] == "gestora@x.pe" for u in admin.get(f"{API}/admin/users").json())
+    r = admin.post(f"{API}/admin/users", json={"name": "Gestora", "email": "gestora@gmail.com", "area": "Finanzas", "role": "manager"}, headers=csrf(admin))
+    assert r.status_code == 503
+    assert not any(u["email"] == "gestora@gmail.com" for u in admin.get(f"{API}/admin/users").json())
 
 
 def test_admin_areas(world, client_for):

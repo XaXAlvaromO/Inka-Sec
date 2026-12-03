@@ -33,6 +33,10 @@ class User(Base):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     failed_login_attempts: Mapped[int] = mapped_column(Integer, default=0)
     locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # None = todavía usa la contraseña temporal que se le entregó (admin, gestor o trabajador
+    # recién creados): debe cambiarla en su primer ingreso. Se actualiza cada vez que la persona
+    # cambia su propia contraseña, y sirve también para exigir el cambio cada 90 días.
+    password_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     area: Mapped[Area | None] = relationship()
 

@@ -32,6 +32,11 @@ export function AuthProvider({ children }) {
       if (result?.user) setUser(result.user);
       return result;
     },
+    async changePassword(payload) {
+      const result = await api.auth.changePassword(payload);
+      if (result?.user) setUser(result.user);
+      return result;
+    },
     async logout() {
       try { await api.auth.logout(); } finally { setUser(null); }
     },

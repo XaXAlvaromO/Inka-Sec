@@ -10,6 +10,7 @@ import { api, ApiError } from '../api';
 
 const WORKER = { id: 1, name: 'María López', role: 'worker', area: 'Finanzas' };
 const MANAGER = { id: 2, name: 'Lucía Torres', role: 'manager', area: 'RR. HH.' };
+const SUPERADMIN = { id: 9, name: 'Vero', role: 'superadmin' };
 
 const DASHBOARD = {
   stats: [{ label: 'Módulos completados', value: '0 / 1', helper: 'Ruta COM-B', icon: 'book', tone: 'blue' }],
@@ -98,6 +99,60 @@ describe('inicio de sesión', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Volver al inicio de sesión' }));
     expect(screen.getByRole('heading', { name: 'Inicia sesión' })).toBeInTheDocument();
+  });
+});
+
+describe('cambio de contraseña obligatorio', () => {
+  it('pide cambiar la contraseña antes de entrar cuando el backend lo exige', async () => {
+    await loginAs({ ...WORKER, must_change_password: true });
+    expect(await screen.findByRole('heading', { name: 'Actualiza tu contraseña' })).toBeInTheDocument();
+    expect(screen.queryByText('Continúa aprendiendo')).not.toBeInTheDocument();
+
+    await userEvent.type(screen.getByLabelText('Contraseña actual'), 'Clave-Segura-2026');
+    await userEvent.type(screen.getByLabelText('Contraseña nueva'), 'Clave-Nueva-2026');
+    await userEvent.type(screen.getByLabelText('Confirma la contraseña nueva'), 'Otra-Distinta-2026');
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar y continuar' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Las contraseñas nuevas no coinciden.');
+    expect(api.auth.changePassword).not.toHaveBeenCalled();
+
+    await userEvent.clear(screen.getByLabelText('Confirma la contraseña nueva'));
+    await userEvent.type(screen.getByLabelText('Confirma la contraseña nueva'), 'Clave-Nueva-2026');
+    api.auth.changePassword.mockResolvedValueOnce({ user: { ...WORKER, must_change_password: false } });
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar y continuar' }));
+    expect(api.auth.changePassword).toHaveBeenCalledWith({ current_password: 'Clave-Segura-2026', new_password: 'Clave-Nueva-2026' });
+    expect(await screen.findByText('Continúa aprendiendo')).toBeInTheDocument();
+  });
+
+  it('muestra el error del backend y permite cerrar sesión desde esa pantalla', async () => {
+    await loginAs({ ...WORKER, must_change_password: true });
+    await screen.findByRole('heading', { name: 'Actualiza tu contraseña' });
+    api.auth.changePassword.mockRejectedValueOnce(new ApiError('La contraseña actual no es correcta', 401));
+    await userEvent.type(screen.getByLabelText('Contraseña actual'), 'Clave-Mala-2026');
+    await userEvent.type(screen.getByLabelText('Contraseña nueva'), 'Clave-Nueva-2026');
+    await userEvent.type(screen.getByLabelText('Confirma la contraseña nueva'), 'Clave-Nueva-2026');
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar y continuar' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('La contraseña actual no es correcta');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Cerrar sesión' }));
+    expect(await screen.findByRole('heading', { name: 'Inicia sesión' })).toBeInTheDocument();
+  });
+});
+
+describe('superadministrador', () => {
+  it('ve la lista de empresas', async () => {
+    api.superadmin.companies.mockResolvedValue([{ id: 1, name: 'Acme', users: 5, admins: 1, created_at: '2026-01-01T00:00:00Z' }]);
+    await loginAs(SUPERADMIN);
+    expect(await screen.findByText('Acme')).toBeInTheDocument();
+    expect(screen.getByText('1 EMPRESA')).toBeInTheDocument();
+  });
+
+  it('si la API no devuelve una lista de empresas, no rompe la página (solo la muestra vacía)', async () => {
+    // Antes, un `companies` nulo o indefinido hacía fallar la sección entera con
+    // "No pudimos mostrar esta sección"; ahora se trata igual que una lista vacía.
+    api.superadmin.companies.mockResolvedValue(null);
+    await loginAs(SUPERADMIN);
+    expect(await screen.findByText('Todavía no hay empresas')).toBeInTheDocument();
+    expect(screen.queryByText('No pudimos mostrar esta sección')).not.toBeInTheDocument();
   });
 });
 
