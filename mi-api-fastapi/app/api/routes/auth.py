@@ -29,7 +29,7 @@ def verify_2fa_route(payload:Verify2FAIn, request:Request, response:Response, db
     set_access_cookie(response,token); return result
 
 @router.get("/me")
-def me(user=Depends(get_current_user)): return {"user":public_user(user)}
+def me(db:Session=Depends(get_db), user=Depends(get_current_user)): return {"user":public_user(db, user)}
 
 @router.post("/change-password")
 def change_password_route(payload:ChangePasswordIn, request:Request, db:Session=Depends(get_db), user=Depends(get_current_user)):

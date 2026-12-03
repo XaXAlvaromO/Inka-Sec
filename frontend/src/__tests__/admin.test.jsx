@@ -10,7 +10,7 @@ import App from '../App';
 import { api, ApiError } from '../api';
 import fixtures from '../test/fixtures/admin.json';
 
-const ADMIN = { id: 3, name: 'Diego Vargas', email: 'admin@inkasec.pe', role: 'admin', area: 'TI' };
+const ADMIN = { id: 3, name: 'Diego Vargas', email: 'admin@inkasec.pe', role: 'admin', area: 'TI', password_reset_contacts: [{ name: 'Superadmin Root', email: 'superadmin@inkasec.pe' }] };
 
 beforeEach(() => {
   api.auth.me.mockResolvedValue({ user: ADMIN });
@@ -178,5 +178,15 @@ describe('administrador', () => {
     expect(document.querySelector('.inka-profile-popover')).toHaveTextContent('admin@inkasec.pe');
     await userEvent.click(screen.getByRole('button', { name: /Cerrar sesión/ }));
     expect(await screen.findByRole('heading', { name: 'Inicia sesión' })).toBeInTheDocument();
+  });
+
+  it('muestra a quién pedirle el restablecimiento de contraseña (el superadministrador)', async () => {
+    await openAdmin();
+    await screen.findByText(/La seguridad de tu equipo/);
+    await userEvent.click(screen.getByRole('button', { name: 'Abrir menú de usuario' }));
+    const popover = document.querySelector('.inka-profile-popover');
+    expect(popover).toHaveTextContent('tu superadministrador');
+    expect(popover).toHaveTextContent('Superadmin Root');
+    expect(popover).toHaveTextContent('superadmin@inkasec.pe');
   });
 });

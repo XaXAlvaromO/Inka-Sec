@@ -141,6 +141,16 @@ export default function InkaSecLayout({ activeView, onViewChange, notifications 
                 <div className="inka-popover inka-profile-popover">
                   <div className="inka-profile-summary"><span className="inka-avatar inka-avatar-large">{initials}</span><div><strong>{user?.name}</strong><small>{user?.email}</small></div></div>
                   <div className="inka-profile-role"><span>Rol</span><strong>{ROLE_LABEL[user?.role]}</strong></div>
+                  {user?.password_reset_contacts?.length > 0 && (
+                    <div className="inka-profile-reset">
+                      <strong>{user?.role === 'admin' ? 'Si olvidas tu contraseña, pídesela a tu superadministrador' : 'Si olvidas tu contraseña, pídesela a tu administrador'}</strong>
+                      <ul>
+                        {user.password_reset_contacts.map((contact) => (
+                          <li key={contact.email}>{contact.name} · {contact.email}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
                   <button type="button" className="inka-logout" onClick={logout}><Icon name="logout" size={17}/> Cerrar sesión</button>
                 </div>
               )}
